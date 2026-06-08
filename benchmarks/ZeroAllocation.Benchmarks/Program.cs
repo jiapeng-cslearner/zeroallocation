@@ -6,6 +6,6 @@ public class Program
 {
     public static void Main(string[] args)
     {
-        BenchmarkRunner.Run<NaiveParsingBenchmark>(args: args);
+        BenchmarkRunner.Run<SpanParsingBenchmark>(args: args);
     }
 }

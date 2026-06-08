@@ -21,7 +21,8 @@ public class NaiveParserTests
         dto!.Address.Should().Be(0x01);
         dto.FuncCode.Should().Be(0x03);
         dto.PayloadLength.Should().Be(8);
-        dto.Payload.Should().HaveCount(8);
+        // dto.Payload.Should().HaveCount(8);
+        dto.Payload.Length.Should().Be(8);
     }
 
     [Fact]
@@ -129,6 +130,23 @@ public class NaiveParserTests
         // 修改原 buffer，DTO 持有独立拷贝不受影响
         frame[5] = 0x00; // 破坏原 buffer 的 payload 首字节
 
-        dto!.Payload[0].Should().Be(0xDE); // DTO 内的拷贝不变
+        dto!.Payload.Span[0].Should().Be(0xDE); // DTO 内的拷贝不变
     }
+
+      // ===== NaiveParserTests.cs =====
+
+  [Fact]
+  public void TryParse_ReceivedCrc_MatchesComputedCrc()
+  {
+      byte[] frame = TestDataBuilder.BuildValidFrame(
+          0x01, 0x03, payload: [0x41, 0x20, 0x00, 0x00, 0x42, 0x48, 0x00, 0x00]);
+
+      (_, SensorDataDto? dto) = NaiveParser.TryParse(frame);
+
+      // 独立计算预期 CRC：覆盖 Address~Payload 末尾
+      ReadOnlySpan<byte> crcInput = frame.AsSpan(1, 4 + dto!.PayloadLength);
+      ushort expectedCrc = Crc16.Compute(crcInput);
+
+      dto.ReceivedCrc.Should().Be(expectedCrc);
+  }
 }

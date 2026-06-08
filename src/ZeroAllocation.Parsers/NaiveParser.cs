@@ -1,4 +1,5 @@
-﻿using ZeroAllocation.Core;
+﻿using System.Buffers.Binary;
+using ZeroAllocation.Core;
 
 namespace ZeroAllocation.Parsers;
 #nullable enable
@@ -27,7 +28,8 @@ public static class NaiveParser
             return (ParseResult.InvalidFormat, null);
 
         // 提取长度字段（大端序）
-        ushort payloadLength = (ushort)((buffer[3] << 8) | buffer[4]);
+        // ushort payloadLength = (ushort)((buffer[3] << 8) | buffer[4]);
+        ushort payloadLength = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(3, 2));
 
         if (payloadLength > ProtocolConstants.MaxPayloadSize)
             return (ParseResult.InvalidFormat, null);
@@ -42,12 +44,10 @@ public static class NaiveParser
         byte[] payload = new byte[payloadLength];
         Array.Copy(buffer, ProtocolConstants.HeaderSize, payload, 0, payloadLength);
 
-        // 分配 2: 拷贝整帧 buffer（保留原始引用）
-        byte[] rawCopy = new byte[expectedFrameSize];
-        Array.Copy(buffer, rawCopy, expectedFrameSize);
+        // // 分配 2: 拷贝整帧 buffer（保留原始引用）
+        // byte[] rawCopy = new byte[expectedFrameSize];
+        // Array.Copy(buffer, rawCopy, expectedFrameSize);
 
-        // CRC 校验（范围：Address ~ Payload 末尾，即 buffer[1..^(FooterSize-1)] 不含
-        // ETX）
         // FooterSize=3 → CRC(2) + ETX(1)，所以 CRC 位于倒数第 3、第 2 字节
         int crcAreaEnd = expectedFrameSize - 1; // 不含 ETX
         ReadOnlySpan<byte> crcArea = buffer.AsSpan(1, crcAreaEnd - 1);
@@ -55,7 +55,8 @@ public static class NaiveParser
             return (ParseResult.CrcError, null);
 
         // 读取 CRC 原始值
-        ushort receivedCrc = (ushort)(buffer[expectedFrameSize - 3] | (buffer[expectedFrameSize - 2] << 8));
+        // ushort receivedCrc = (ushort)(buffer[expectedFrameSize - 3] | (buffer[expectedFrameSize - 2] << 8));
+        ushort receivedCrc = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(expectedFrameSize - 3, 2));
 
         // 分配 3: new DTO
         var dto = new SensorDataDto
@@ -63,9 +64,9 @@ public static class NaiveParser
             Address = buffer[1],
             FuncCode = buffer[2],
             PayloadLength = payloadLength,
-            Payload = payload,
+            Payload = new ReadOnlyMemory<byte>(payload),
             ReceivedCrc = receivedCrc,
-            RawBuffer = rawCopy
+            // RawBuffer = rawCopy
         };
 
         return (ParseResult.Success, dto);

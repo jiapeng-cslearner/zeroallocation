@@ -5,7 +5,7 @@
 | Stage | 主题 | ParseSmall (B) | ParseMedium (B) | ParseLarge (B) | Gen0 (Large) | Mean (Large) |
 |-------|------|:-:|:-:|:-:|:-:|:-:|
 | 1 | Naive (class DTO + byte[] copy) | 96 | 112 | 608 | 0.0725 | 522 ns |
-| 2 | Span (零拷贝) | — | — | — | — | — |
+| 2 | Span (零拷贝) | 64→**40** | 72→**40** | 320→**40** | 0.0381→**0.0048** | 533ns→**499ns** |
 | 3 | 状态机 | — | — | — | — | — |
 | 4 | ArrayPool | — | — | — | — | — |
 | 5 | Pipelines | — | — | — | — | — |
