@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/ZeroAllocation.Benchmarks/ZeroAllocation.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ZeroAllocation.Core/ZeroAllocation.Core.csproj" />
+    <Project Path="src/ZeroAllocation.Parsers/ZeroAllocation.Parsers.csproj" />
+    <Project Path="src/ZeroAllocation.Simulators/ZeroAllocation.Simulators.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZeroAllocation.Tests/ZeroAllocation.Tests.csproj" />
+  </Folder>
+</Solution>
