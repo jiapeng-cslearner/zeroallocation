@@ -34,6 +34,46 @@ public static class TestDataBuilder
         return frame;
     }
 
+    /// <summary>
+    /// 构建一个需要转义的数据帧
+    /// </summary>
+    public static byte[] BuildEscapedFrame(byte address, byte funcCode, byte[] originalPayload)
+    {
+        if (originalPayload.Length > ProtocolConstants.MaxPayloadSize)
+            throw new ArgumentException($"Payload exceeds max size {ProtocolConstants.MaxPayloadSize}", nameof(originalPayload));
+
+        var length = originalPayload.Length;
+        // 1. 转义
+        var escaped = new List<byte>();
+        foreach (byte b in originalPayload)
+        {
+            if (b is ProtocolConstants.STX or ProtocolConstants.ETX or 0x10)
+                escaped.Add(0x10);
+            escaped.Add(b);
+        }
+        // 2. CRC 基于原始数据
+        Span<byte> crcInput = stackalloc byte[4 + originalPayload.Length];
+        crcInput[0] = address;
+        crcInput[1] = funcCode;
+        crcInput[2] = (byte)(length >> 8);
+        crcInput[3] = (byte)(length & 0xFF);
+        originalPayload.CopyTo(crcInput[4..]);
+        ushort crc = Crc16.Compute(crcInput);
+        // 3. 拼帧
+        byte[] frame = new byte[ProtocolConstants.HeaderSize + escaped.Count + ProtocolConstants.FooterSize];
+        frame[0] = ProtocolConstants.STX;
+        frame[1] = address;
+        frame[2] = funcCode;
+        frame[3] = (byte)(length >> 8);   // 大端序高字节
+        frame[4] = (byte)(length & 0xFF); // 大端序低字节
+        escaped.CopyTo(frame.AsSpan(5));
+        frame[^3] = (byte)(crc & 0xFF);
+        frame[^2] = (byte)(crc >> 8);
+        frame[^1] = ProtocolConstants.ETX;
+
+        return frame;
+    }
+
     /// <summary>构建一个 CRC 校验错误的帧（篡改 Payload 最后一个字节）。</summary>
     public static byte[] BuildCrcErrorFrame(byte address, byte funcCode, byte[] payload)
     {
