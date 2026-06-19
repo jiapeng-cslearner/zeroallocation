@@ -30,7 +30,13 @@ public static class Crc16
 
     public static ushort Compute(ReadOnlySpan<byte> data)
     {
-        ushort crc = InitialValue;
+        return Compute(data, null);
+    }
+
+    public static ushort Compute(ReadOnlySpan<byte> data, ushort? previousCrc = null)
+    {
+        ushort crc = previousCrc ?? InitialValue;
+
         for (int i = 0; i < data.Length; i++)
         {
             byte index = (byte)((crc ^ data[i]) & 0xFF);

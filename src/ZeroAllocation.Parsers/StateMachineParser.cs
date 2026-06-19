@@ -3,6 +3,9 @@ using ZeroAllocation.Core;
 
 namespace ZeroAllocation.Parsers;
 
+/// <summary>
+/// 基于状态机设计的增量解析器
+/// </summary>
 public class StateMachineParser
 {
     private ParserState _state;
@@ -77,10 +80,12 @@ public class StateMachineParser
                     consumed++;
                     if (b == ProtocolConstants.ETX)
                     {
-                        Span<byte> crcInput = stackalloc byte[4 + _expectedPayloadLength];
-                        _headerBuf.CopyTo(crcInput);
-                        _bodyBuf.AsSpan(0, _expectedPayloadLength).CopyTo(crcInput[4..]);
-                        ushort expectedCrc = Crc16.Compute(crcInput);
+                        // Span<byte> crcInput = stackalloc byte[4 + _expectedPayloadLength];  // 栈上申请空间，有栈溢出风险。
+                        // _headerBuf.CopyTo(crcInput);
+                        // _bodyBuf.AsSpan(0, _expectedPayloadLength).CopyTo(crcInput[4..]);
+                        // ushort expectedCrc = Crc16.Compute(crcInput);
+                        ushort tempCrc = Crc16.Compute(_headerBuf.AsSpan());
+                        ushort expectedCrc = Crc16.Compute(_bodyBuf.AsSpan(0, _expectedPayloadLength), tempCrc);
                         ushort receivedCrc = BinaryPrimitives.ReadUInt16LittleEndian(
                             _bodyBuf.AsSpan(_expectedPayloadLength, 2));
                         if (expectedCrc != receivedCrc)
@@ -109,7 +114,7 @@ public class StateMachineParser
         }
         return (ParseResult.Incomplete, null, consumed);
     }
-    
+
     public void Reset()
     {
         _state = ParserState.WaitingForSTX;
