@@ -1,4 +1,5 @@
-﻿using System.Buffers.Binary;
+﻿using System.Buffers;
+using System.Buffers.Binary;
 using ZeroAllocation.Core;
 
 namespace ZeroAllocation.Parsers;
@@ -6,15 +7,21 @@ namespace ZeroAllocation.Parsers;
 /// <summary>
 /// 基于状态机设计的增量解析器
 /// </summary>
-public class StateMachineParser
+public class StateMachineParser : IDisposable
 {
     private ParserState _state;
     private readonly byte[] _headerBuf = new byte[4];       // Addr + Func + Len(2)
     private int _headerPos;
-    private readonly byte[] _bodyBuf = new byte[ProtocolConstants.MaxPayloadSize + 2];
+    // private readonly byte[] _bodyBuf = new byte[ProtocolConstants.MaxPayloadSize + 2];
+    private byte[] _bodyBuf = null!;
     private int _bodyPos;       // 已累积的反转义字节数
     private int _expectedPayloadLength;
     private bool _escapeMode;   // 上个字节是 0x10
+    public StateMachineParser()
+    {
+        // 此处实际返回的数组长度可能比需求的大，使用时不能依赖_bodyBuf.Length
+        _bodyBuf = ArrayPool<byte>.Shared.Rent(ProtocolConstants.MaxPayloadSize + 2);
+    }
 
     public (ParseResult Result, SensorDataDto? Frame, int Consumed) TryParse(ReadOnlySpan<byte> data)
     {
@@ -122,5 +129,14 @@ public class StateMachineParser
         _bodyPos = 0;
         _expectedPayloadLength = 0;
         _escapeMode = false;
+    }
+
+    public void Dispose()
+    {
+        if (_bodyBuf != null)
+        {
+            ArrayPool<byte>.Shared.Return(_bodyBuf);
+            _bodyBuf = null!;
+        }
     }
 }

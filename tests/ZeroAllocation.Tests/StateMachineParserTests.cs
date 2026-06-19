@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using FluentAssertions;
+﻿using FluentAssertions;
 using ZeroAllocation.Core;
 using ZeroAllocation.Parsers;
 
@@ -11,7 +10,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_CompleteFrame_ReturnsSuccess()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildValidFrame(0x01, 0x03,
             TestDataBuilder.BuildTempHumidityPayload(25.5f, 60.2f));
 
@@ -28,7 +27,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_ByteByByte_EventuallyReturnsSuccess()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildValidFrame(0x01, 0x03,
             TestDataBuilder.BuildTempHumidityPayload(25.5f, 60.2f));
         SensorDataDto? dto = null;
@@ -47,7 +46,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_RandomChunks_EventuallyConsumesEachCorrectly()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildValidFrame(0x01, 0x03,
             TestDataBuilder.BuildTempHumidityPayload(25.5f, 60.2f));
         int[] chunks = [3, 5, 2, 6];
@@ -73,7 +72,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_ConcatenatedFrames_ConsumesEachCorrectly()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] twoFrames = TestDataBuilder.BuildConcatenatedFrames(
             (0x01, 0x03, [0x0A, 0x0B]),
             (0x02, 0x04, [0x0C, 0x0D]));
@@ -88,7 +87,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_PartialHeader_ReturnsIncompleteThenResumes()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildValidFrame(0x01, 0x03,
         TestDataBuilder.BuildTempHumidityPayload(25.5f, 60.2f));
 
@@ -105,7 +104,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_EscapedStxValue_DeliversOriginalPayload()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildEscapedFrame(0x01, 0x03,
             [0x41, 0x02, 0x42]);
 
@@ -120,7 +119,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_ConsecutiveEscapes_DeliverOriginalPayload()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildEscapedFrame(0x01, 0x03, [0x10, 0x02]);
         (ParseResult result, SensorDataDto? dto, _) = parser.TryParse(frame);
         result.Should().Be(ParseResult.Success);
@@ -132,7 +131,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_MixedSpecialBytes_DeliverOriginalPayload()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildEscapedFrame(0x01, 0x03,
             [0x02, 0x00, 0x10, 0x03, 0xFF]);
         (ParseResult result, SensorDataDto? dto, _) = parser.TryParse(frame);
@@ -149,7 +148,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_ResetAfterIncomplete_ClearsState()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildValidFrame(0x01, 0x03,
             TestDataBuilder.BuildTempHumidityPayload(25.5f, 60.2f));
         (ParseResult r1, _, _) = parser.TryParse(frame.AsSpan(0, 5));
@@ -166,7 +165,7 @@ public class StateMachineParserTests
     [Fact]
     public void TryParse_EscapedEmptyPayload_ReturnSuccess()
     {
-        var parser = new StateMachineParser();
+        using var parser = new StateMachineParser();
         byte[] frame = TestDataBuilder.BuildEscapedFrame(0x02, 0x01, []);
         (ParseResult result, SensorDataDto? dto, int consumed) = parser.TryParse(frame);
         result.Should().Be(ParseResult.Success);

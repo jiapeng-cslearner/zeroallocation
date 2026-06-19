@@ -5,7 +5,6 @@ using ZeroAllocation.Parsers;
 namespace ZeroAllocation.Benchmarks;
 
 [MemoryDiagnoser]
-[ShortRunJob]
 public class StateMachineBenchmark
 {
     private byte[] _smallFrame = null!;
@@ -22,6 +21,12 @@ public class StateMachineBenchmark
         _largeFrame = TestDataBuilder.BuildValidFrame(
             0x01, 0x03, [.. Enumerable.Repeat((byte)0xAB, 255)]);
         _parser = new StateMachineParser();
+    }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        _parser?.Dispose();
     }
 
     [IterationCleanup]

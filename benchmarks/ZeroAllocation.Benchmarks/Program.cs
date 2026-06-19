@@ -6,6 +6,6 @@ public class Program
 {
     public static void Main(string[] args)
     {
-        BenchmarkRunner.Run<StateMachineBenchmark>(args: args);
+        BenchmarkRunner.Run<AsyncPipelineBenchmark>(args: args);
     }
 }

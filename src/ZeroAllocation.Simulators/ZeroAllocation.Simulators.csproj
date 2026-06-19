@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ZeroAllocation.Core\ZeroAllocation.Core.csproj" />
+    <ProjectReference Include="..\ZeroAllocation.Parsers\ZeroAllocation.Parsers.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

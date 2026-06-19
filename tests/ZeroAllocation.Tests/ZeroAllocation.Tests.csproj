@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ZeroAllocation.Core\ZeroAllocation.Core.csproj" />
     <ProjectReference Include="..\..\src\ZeroAllocation.Parsers\ZeroAllocation.Parsers.csproj" />
+    <ProjectReference Include="..\..\src\ZeroAllocation.Simulators\ZeroAllocation.Simulators.csproj" />
   </ItemGroup>
 
 </Project>
