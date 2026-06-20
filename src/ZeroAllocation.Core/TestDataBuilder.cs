@@ -136,4 +136,28 @@ public static class TestDataBuilder
             Array.Reverse(bytes); // float 转大端序
         bytes.CopyTo(dest);
     }
+
+
+    /// <summary>
+    /// 构建协议 V2 长度前缀帧 
+    /// </summary>
+    public static byte[] BuildV2Frame(byte unitId, byte funcCode, byte[] data)
+    {
+        // 帧长 = 6 (MBAP) + 2 (Unit+Func) + data.Length
+        int length = 2 + data.Length;
+        byte[] frame = new byte[6 + length];
+
+        // MBAP Header
+        frame[0] = 0;
+        frame[1] = 0;
+        frame[2] = 0;
+        frame[3] = 0;
+        frame[4] = (byte)(length >> 8);
+        frame[5] = (byte)(length & 0xFF);
+        frame[6] = unitId;
+        frame[7] = funcCode;
+        data.CopyTo(frame.AsSpan(8));
+
+        return frame;
+    }
 }
