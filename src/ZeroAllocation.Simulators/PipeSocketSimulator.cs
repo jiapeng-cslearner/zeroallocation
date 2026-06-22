@@ -2,7 +2,7 @@
 
 namespace ZeroAllocation.Simulators;
 
-public class PipeSocketSimulator
+public class PipeSocketSimulator : IDisposable
 {
     private readonly Pipe _pipe;
 

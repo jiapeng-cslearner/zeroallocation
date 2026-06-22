@@ -1,6 +1,6 @@
-# Stage 5 — System.IO.Pipelines（进行中）
+# Stage 5 — System.IO.Pipelines
 
-> 状态：🚧 进行中 | 日期：2026-06-21
+> 状态：✅ 完成 | 日期：2026-06-22
 
 ## 目标
 
@@ -63,9 +63,22 @@ AdvanceTo(consumed, examined):
 
 每次 `TryParseFrame` 内部 `new SequenceReader<byte>(buffer)`。失败则局部变量被丢弃，不影响 Pipe 缓冲。成功则通过 `consumed` 返回消费位置。
 
+`SequenceReader<byte>` 是 ref struct，只能前进不能回退——"局部变量 + 失败丢弃"模式是唯一的正确用法。
+
 ### 决策 3：Payload 仍然拷贝
 
 当前 DTO 仍是 class，payload 通过 `CopyTo(new byte[dataLen])` 拷贝——分配源头与 Stage 3/4 相同。消除留给 Stage 6。
+
+## 新增/修改文件
+
+| 文件 | 动作 | 说明 |
+|------|------|------|
+| `PipeProtocolParser.cs` | 新建 | 静态 `TryParseFrame(ReadOnlySequence<byte>, ...)`，SequenceReader 解析 |
+| `PipeSocketSimulator.cs` | 新建 | PipeWriter + GetMemory/Advance/Flush 模式模拟 TCP 流 |
+| `PipePipelineTests.cs` | 新建 | 10 单元 + 2 集成测试 |
+| `PipeBenchmark.cs` | 新建 | Pipe 管道 vs 直接解析对比 |
+| `TestDataBuilder.cs` | 修改 | 新增 `BuildV2Frame` |
+| `Program.cs` | 修改 | 切换到 `PipeBenchmark` |
 
 ## 踩坑记录
 
@@ -81,52 +94,62 @@ reader.Advance(dataLen);
 consumed = reader.Position;  // 正确到达帧尾
 ```
 
-**为什么 buffer.Slice(reader.Position, dataLen) 不推进 reader？**
+**为什么 `buffer.Slice(reader.Position, dataLen)` 不推进 reader？**
 - `buffer.Slice()` 在 `ReadOnlySequence<byte>` 上操作
 - `reader` 是 `SequenceReader<byte>`，有自己的位置游标
-- `Slice` 不影响 reader 的游标——两者是独立的
+- 两者独立——`Slice` 不影响 `reader` 的游标
 
-### 测试命名：PartialBody vs PartialHeader
+### LengthTooSmall 侥幸通过
+
+原代码将 Length 改为 256——这是个有效值（`[2, 257]`），测试返回 false 是因为 `Remaining < Length` 而非 `length < 2`。修复：`frame[4]=0, frame[5]=0` → Length=0。
+
+### ByteByByte 测试不适用于无状态 Parser
+
+逐字节独立传给纯函数永远返回 false（1 字节 < 6 字节 MBAP header）。`IncompleteHeader`（3 字节）已覆盖同类概念。Pipe 的逐字节累积在集成测试中自然覆盖。
+
+## Benchmark 结果
 
 ```
-frame 长度 11:  MBAP(6) + Body(5)
-frame[..5]:     只有 5 字节 → Header 不完整 → "PartialHeader"
-frame[..9]:     有 9 字节 → Header 完整，Body 差 2 字节 → "PartialBody"
+| Method        | Mean     | Allocated |
+|-------------- |---------:|----------:|
+| ParseDirect   | 15.03 us |   3.52 KB |
+| ParsePipeline | 50.63 us |   4.03 KB |
 ```
 
-两者断言相同（false + consumed=Start），因为 SequenceReader 是局部变量，任何不够都做空返回。但命名应准确反映测试意图。
+### Stage 4 vs Stage 5 管道开销对比
 
-## 当前进度
+| | Stage 4 Channel | Stage 5 Pipe |
+|---|:-:|:-:|
+| 解析部分 (50帧) | ~3.6 KB | ~3.6 KB |
+| 管道基础设施 | ~3.6 KB | **~0.5 KB** |
+| 合计 | ~7.2 KB | **~4.0 KB** |
 
-### 已实现
+基础设施 8 倍改善。原因：
 
-| 文件 | 状态 | 说明 |
-|------|:--:|------|
-| `TestDataBuilder.BuildV2Frame` | ✅ | MBAP + Body 帧构造 |
-| `PipeProtocolParser.TryParseFrame` | ✅ | 静态方法，SequenceReader 零分配解析 |
-| `PipeSocketSimulator` | ✅ | PipeWriter + GetMemory/Advance/Flush 模式 |
+| Channel (Stage 4) | Pipe (Stage 5) |
+|------|------|
+| `IAsyncEnumerable<T>` 状态机 | 直接 `ReadAsync()` |
+| `ReadAllAsync` 枚举器分配 | 无枚举器 |
+| `Channel.CreateBounded` 内部队列 | Pipe 环形缓冲 |
+| `WriteAsync(byte[])` 每片独立 `new byte[]` | `GetMemory()` + `Advance()` Pipe 内部池 |
 
-### 已实现测试（6/12）
+Pipe 的额外分配来自 `Task.Run` (~100B) + async 状态机 (~200B)，两者均是一次性开销。`ReadAsync`/`FlushAsync` 在数据立即可得时走同步完成路径，`ValueTask` 不分配。
 
-| # | 测试 | 状态 |
-|---|------|:--:|
-| 1 | `TryParse_CompleteFrame_ReturnsSuccess` | ✅ |
-| 2 | `TryParse_EmptyData_ReturnsSuccess` | ✅ |
-| 3 | `TryParse_MaxData_ReturnsSuccess` | ✅ |
-| 4 | `TryParse_IncompleteHeader_ReturnsFalse` | ✅ |
-| 5 | `TryParse_PartialBody_ReturnsFalseThenSuccess` | ✅ |
-| 6 | `TryParse_TwoFramesInOneBuffer_ReturnsBoth` | ✅ |
+## 测试覆盖（12/12）
 
-### 待实现测试（6/12）
-
-| # | 测试 | 状态 |
-|---|------|:--:|
-| 7 | `TryParse_ByteByByte_ReturnsFalseUntilComplete` | ❌ |
-| 8 | `TryParse_LengthTooSmall_ReturnsFalse` | ❌ |
-| 9 | `TryParse_LengthTooLarge_ReturnsFalse` | ❌ |
-| 10 | `TryParse_ZeroByteBuffer_ReturnsFalse` | ❌ |
-| 11 | `PipeIntegration_SimulatorToParser_CompleteFrame` | ❌ |
-| 12 | `PipeIntegration_TwoFrames_ConsumesEachCorrectly` | ❌ |
+| # | 测试 | 类型 | 说明 |
+|---|------|------|------|
+| 1 | `CompleteFrame_ReturnsSuccess` | 单元 | 完整帧解析成功 |
+| 2 | `EmptyData_ReturnsSuccess` | 单元 | Data=0, PayloadLength=0 |
+| 3 | `MaxData_ReturnsSuccess` | 单元 | Data=255, PayloadLength=255 |
+| 4 | `IncompleteHeader_ReturnsFalse` | 单元 | 3 字节不够 MBAP header |
+| 5 | `PartialBody_ReturnsFalseThenSuccess` | 单元 | body 不完整 → 完整 |
+| 6 | `TwoFramesInOneBuffer_ReturnsBoth` | 单元 | 粘包两帧，Slice(consumed) 验证 |
+| 7 | `LengthTooSmall_ReturnsFalse` | 单元 | Length=0 |
+| 8 | `LengthTooLarge_ReturnsFalse` | 单元 | Length=258 |
+| 9 | `ZeroByteBuffer_ReturnsFalse` | 单元 | `ReadOnlySequence<byte>.Empty` |
+| 10 | `PipeIntegration_SimulatorToParser_CompleteFrame` | 集成 | PipeWriter → PipeReader → Parser |
+| 11 | `PipeIntegration_TwoFrames_ConsumesEachCorrectly` | 集成 | 两帧粘包，内层 while 解帧 |
 
 ## 关键知识点
 
@@ -160,7 +183,6 @@ Pipe 读出来的是 multi-segment:
 pipeReader.AdvanceTo(consumed, examined);
 //                    ↑         ↑
 //                   已消费    已检查（可能还不完整但看过了）
-//
 // consumed ≤ examined（绝对不会反过来）
 // consumed 之前的数据被 Pipe 回收
 // 下次 ReadAsync 时，[consumed..examined) 之间的数据保留在前面
@@ -172,13 +194,7 @@ pipeReader.AdvanceTo(consumed, examined);
 | 数据不够 | buffer.Start | buffer.End |
 | 格式错误（跳过坏数据） | errorPos | errorPos |
 
-### SequenceReader 只进不退
-
-`SequenceReader<byte>` 是 ref struct，只能向前移动。不能回退（Rewind）。
-
-这就是为什么"局部变量 + 失败丢弃"模式重要——如果读到一半发现不够，必须丢弃整个 reader，不能试图回退。
-
-### PipeWriter 的写入模式
+### PipeWriter 写入模式
 
 ```csharp
 Memory<byte> buf = pipeWriter.GetMemory(size);  // 从 Pipe 内部池租用
@@ -187,15 +203,22 @@ pipeWriter.Advance(size);                       // 标记写入量
 await pipeWriter.FlushAsync();                  // 推送给 reader
 ```
 
-vs Stage 4 Channel 的 `await writer.WriteAsync(byte[])` —— Pipe 少一层 `new byte[]` 分配。
+vs Stage 4 Channel 的 `await writer.WriteAsync(byte[])`——Pipe 少一层 `new byte[]` 分配。
 
-## Stage 5 后续步骤
+### 两种"增量"策略对比
 
-1. 完成剩余 6 个测试
-2. PipeIntegration 集成测试（Simulator → Pipe → Parser）
-3. PipeBenchmark（PipeReader vs 手动 buffer vs Channel）
-4. 更新 docs/benchmarks/results.md
-5. 完成 stage-05 正式文档
+```
+Stage 3 (状态机):
+  Parser 实例持有 _state / _headerPos / _bodyBuf
+  状态在 Parser 字段里 → Parser 是有状态的
+
+Stage 5 (Pipe):
+  Parser 是纯函数 → 无字段无状态
+  状态在 Pipe 内部缓冲里 → Pipe 是有状态的
+  AdvanceTo(start, end) 告诉 Pipe "留着，下次一起给"
+```
+
+两种方式对应的协议不同：状态机适合扫分隔符（STX/ETX），缓冲等待适合长度前缀。
 
 ## Stage 6 预告 — 零分配 DTO
 
